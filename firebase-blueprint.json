@@ -1,0 +1,49 @@
+{
+  "entities": {
+    "Listing": {
+      "title": "Listing",
+      "description": "An MLBB account listed for sale",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "accountLevel": { "type": "number" },
+        "rank": { "type": "string" },
+        "skins": { "type": "number" },
+        "heroes": { "type": "number" },
+        "price": { "type": "number" },
+        "description": { "type": "string" },
+        "images": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "status": { "type": "string", "enum": ["active", "sold", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "accountLevel", "rank", "price", "status"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A payment order for a listing",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string" },
+        "listingId": { "type": "string" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "listingId", "price", "status"]
+    }
+  },
+  "firestore": {
+    "listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Global marketplace listings"
+    },
+    "orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Orders created by users for listings"
+    }
+  }
+}

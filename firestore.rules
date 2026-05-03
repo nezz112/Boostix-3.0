@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && request.auth.token.email == "zaynleesera@gmail.com"; }
+    function existing() { return resource.data; }
+    function incoming() { return request.resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // Validation for Listing
+    function isValidListing(data) {
+      return data.keys().hasAll(['sellerId', 'accountLevel', 'rank', 'price', 'status'])
+        && data.sellerId is string && data.sellerId == request.auth.uid
+        && data.accountLevel is number
+        && data.rank is string && data.rank.size() <= 100
+        && data.price is number && data.price >= 0
+        && data.status is string && data.status in ["active", "sold", "deleted"]
+        && (!("description" in data) || (data.description is string && data.description.size() <= 2000))
+        && (!("skins" in data) || data.skins is number)
+        && (!("heroes" in data) || data.heroes is number)
+        && (!("sellerName" in data) || (data.sellerName is string && data.sellerName.size() <= 100))
+        && (!("images" in data) || (data.images is list && data.images.size() <= 10));
+    }
+
+    // Validation for Order
+    function isValidOrder(data) {
+      return data.keys().hasAll(['buyerId', 'listingId', 'price', 'status'])
+        && data.buyerId is string && data.buyerId == request.auth.uid
+        && data.listingId is string && data.listingId.size() <= 128
+        && data.price is number && data.price >= 0
+        && data.status is string && data.status in ["pending", "verified", "rejected"];
+    }
+
+    match /listings/{listingId} {
+      allow read: if isValidId(listingId);
+      allow list: if true; // Public marketplace
+      
+      allow create: if isSignedIn() 
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().createdAt == request.time
+        && incoming().status == 'active';
+        
+      allow update: if isSignedIn() 
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && (
+          isAdmin() ||
+          (existing().sellerId == request.auth.uid && incoming().sellerId == existing().sellerId && incoming().createdAt == existing().createdAt)
+        );
+        
+      allow delete: if isAdmin() || (isSignedIn() && existing().sellerId == request.auth.uid);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (isAdmin() || existing().buyerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().buyerId == request.auth.uid);
+      
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().status == 'pending'
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingId));
+        
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming()) && incoming().createdAt == existing().createdAt;
+    }
+  }
+}
